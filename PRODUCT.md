@@ -7,7 +7,9 @@
 - Mode: Operate
 
 ## Purpose
-Cloud-based accounting, invoicing, taxation, and financial management SaaS tailored specifically for Indian businesses, Chartered Accountants, and finance teams.
+Cloud-based multi-industry business management, accounting, invoicing, taxation, and financial management SaaS tailored specifically for Indian businesses (designed for international expansion), Chartered Accountants, and finance teams.
+
+> **Master AI & Engineering Context:** See [GREENNET_BOOKS_MASTER_PRODUCT_CONTEXT.md](./GREENNET_BOOKS_MASTER_PRODUCT_CONTEXT.md) for the complete 3-layer platform architecture, industry workflows (FarmerOne, Textile, Wholesale, Manufacturing, Retail, Construction, Services), accounting engine rules, actual repository status, and prioritized roadmap.
 
 ## Target Audience
 - Small, medium, and large Indian businesses

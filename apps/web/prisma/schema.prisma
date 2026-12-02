@@ -1,0 +1,461 @@
+// GreenNet Books — Core Multi-Tenant & Accounting Prisma Schema
+// Reference: GREENNET_BOOKS_MASTER_PRODUCT_CONTEXT.md (Parts 4, 5, 8, 9, 11, 12, 13)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  FINANCE_MANAGER
+  ACCOUNTANT
+  SALES_MANAGER
+  PURCHASE_MANAGER
+  INVENTORY_MANAGER
+  OPERATIONS_MANAGER
+  EMPLOYEE
+  AUDITOR
+}
+
+enum PartyType {
+  BUSINESS
+  INDIVIDUAL
+}
+
+enum PartyRoleType {
+  CUSTOMER
+  SUPPLIER
+  FARMER
+  BUYER
+  DEALER
+  DISTRIBUTOR
+  CONTRACTOR
+  JOB_WORKER
+  SERVICE_PROVIDER
+}
+
+enum GstRegistrationType {
+  REGISTERED
+  UNREGISTERED
+  COMPOSITION
+  SEZ
+  OVERSEAS
+  CONSUMER
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum PeriodStatus {
+  OPEN
+  CLOSED
+  LOCKED
+}
+
+enum JournalStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+enum ProductType {
+  GOODS
+  SERVICE
+  RAW_MATERIAL
+  FINISHED_GOODS
+  SEMI_FINISHED
+  CONSUMABLE
+  ASSET
+}
+
+enum UnitCategory {
+  WEIGHT
+  VOLUME
+  LENGTH
+  QUANTITY
+  TIME
+  AREA
+}
+
+enum IndustryCode {
+  GENERAL
+  VEGETABLE_TRADING
+  TEXTILE
+  WHOLESALE
+  MANUFACTURING
+  RETAIL
+  CONSTRUCTION
+  SERVICES
+}
+
+// ============================================================================
+// TENANT & IDENTITY (Organization, Branch, User, Membership)
+// ============================================================================
+
+model Organization {
+  id                  String              @id @default(uuid()) @db.Uuid
+  name                String              @db.VarChar(150)
+  legalName           String?             @db.VarChar(200)
+  slug                String              @unique @db.VarChar(100)
+  primaryIndustry     IndustryCode        @default(GENERAL)
+  activeIndustries    IndustryCode[]      @default([GENERAL])
+  baseCurrency        String              @default("INR") @db.VarChar(3)
+  countryCode         String              @default("IN") @db.VarChar(2)
+  stateName           String?             @db.VarChar(80)
+  stateCode           String?             @db.VarChar(4)
+  gstRegistrationType GstRegistrationType @default(UNREGISTERED)
+  gstin               String?             @db.VarChar(15)
+  pan                 String?             @db.VarChar(10)
+  fiscalYearStartMonth Int                @default(4) // April for India
+  onboardingCompleted Boolean             @default(false)
+  status              RecordStatus        @default(ACTIVE)
+  settings            Json?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  branches            Branch[]
+  memberships         OrganizationMember[]
+  parties             Party[]
+  units               Unit[]
+  unitConversions     UnitConversion[]
+  products            Product[]
+  accounts            Account[]
+  accountingPeriods   AccountingPeriod[]
+  journals            Journal[]
+  auditLogs           AuditLog[]
+  subscription        OrganizationSubscription?
+}
+
+model Branch {
+  id          String       @id @default(uuid()) @db.Uuid
+  orgId       String       @db.Uuid
+  name        String       @db.VarChar(120)
+  code        String       @db.VarChar(30)
+  stateName   String?      @db.VarChar(80)
+  stateCode   String?      @db.VarChar(4)
+  address     String?      @db.VarChar(500)
+  phone       String?      @db.VarChar(20)
+  isDefault   Boolean      @default(false)
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  organization Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  memberships  OrganizationMember[]
+  journals     Journal[]
+
+  @@unique([orgId, code])
+  @@index([orgId])
+}
+
+model User {
+  id            String       @id @default(uuid()) @db.Uuid
+  name          String       @db.VarChar(120)
+  email         String       @unique @db.VarChar(160)
+  mobile        String?      @db.VarChar(20)
+  passwordHash  String?      @db.VarChar(255)
+  isSuperAdmin  Boolean      @default(false)
+  status        RecordStatus @default(ACTIVE)
+  emailVerified DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  memberships   OrganizationMember[]
+  auditLogs     AuditLog[]
+}
+
+model OrganizationMember {
+  id          String       @id @default(uuid()) @db.Uuid
+  orgId       String       @db.Uuid
+  userId      String       @db.Uuid
+  branchId    String?      @db.Uuid // null = organization-wide access
+  role        MemberRole   @default(EMPLOYEE)
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+  @@index([userId])
+}
+
+// ============================================================================
+// UNIFIED CONTACTS (Party + PartyRole — customers, vendors, farmers, buyers)
+// ============================================================================
+
+model Party {
+  id                  String              @id @default(uuid()) @db.Uuid
+  orgId               String              @db.Uuid
+  name                String              @db.VarChar(120)
+  type                PartyType           @default(BUSINESS)
+  contactPerson       String              @db.VarChar(100)
+  email               String?             @db.VarChar(160)
+  mobile              String              @db.VarChar(20)
+  gstRegistrationType GstRegistrationType @default(UNREGISTERED)
+  gstin               String?             @db.VarChar(15)
+  placeOfSupply       String              @db.VarChar(80)
+  paymentTerms        String              @default("Due on Receipt") @db.VarChar(50)
+  creditLimit         Decimal?            @db.Decimal(20, 4)
+  openingBalance      Decimal             @default(0) @db.Decimal(20, 4)
+  billingAddress      String              @db.VarChar(500)
+  shippingAddress     String              @db.VarChar(500)
+  // Operational metadata (e.g. village/market/APMC for FarmerOne, bank info)
+  village             String?             @db.VarChar(120)
+  marketName          String?             @db.VarChar(120)
+  bankAccountName     String?             @db.VarChar(120)
+  bankAccountNumber   String?             @db.VarChar(40)
+  bankIfsc            String?             @db.VarChar(20)
+  notes               String?             @db.VarChar(1000)
+  status              RecordStatus        @default(ACTIVE)
+  createdBy           String?             @db.Uuid
+  updatedBy           String?             @db.Uuid
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  roles        PartyRole[]
+  journalLines JournalLine[]
+
+  @@index([orgId, status])
+  @@index([orgId, name])
+  @@index([orgId, gstin])
+  @@index([orgId, mobile])
+}
+
+model PartyRole {
+  id        String        @id @default(uuid()) @db.Uuid
+  partyId   String        @db.Uuid
+  role      PartyRoleType
+  createdAt DateTime      @default(now())
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, role])
+  @@index([role])
+}
+
+// ============================================================================
+// UNITS OF MEASUREMENT & PRODUCTS
+// ============================================================================
+
+model Unit {
+  id           String       @id @default(uuid()) @db.Uuid
+  orgId        String?      @db.Uuid // null = global system unit
+  name         String       @db.VarChar(60)
+  abbreviation String       @db.VarChar(20)
+  category     UnitCategory
+  precision    Int          @default(2)
+  isSystem     Boolean      @default(false)
+  status       RecordStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  organization    Organization?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products        Product[]
+  conversionsFrom UnitConversion[] @relation("FromUnit")
+  conversionsTo   UnitConversion[] @relation("ToUnit")
+
+  @@index([orgId])
+}
+
+model UnitConversion {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String?  @db.Uuid
+  fromUnitId String   @db.Uuid
+  toUnitId   String   @db.Uuid
+  factor     Decimal  @db.Decimal(20, 8)
+  createdAt  DateTime @default(now())
+
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  fromUnit     Unit          @relation("FromUnit", fields: [fromUnitId], references: [id], onDelete: Cascade)
+  toUnit       Unit          @relation("ToUnit", fields: [toUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, fromUnitId, toUnitId])
+}
+
+model Product {
+  id             String       @id @default(uuid()) @db.Uuid
+  orgId          String       @db.Uuid
+  name           String       @db.VarChar(150)
+  localName      String?      @db.VarChar(150)
+  sku            String?      @db.VarChar(60)
+  type           ProductType  @default(GOODS)
+  hsnSacCode     String?      @db.VarChar(16)
+  gstRate        Decimal      @default(0) @db.Decimal(5, 2)
+  defaultUnitId  String       @db.Uuid
+  purchasePrice  Decimal?     @db.Decimal(20, 4)
+  sellingPrice   Decimal?     @db.Decimal(20, 4)
+  trackInventory Boolean      @default(true)
+  attributes     Json?        // controlled industry-specific attributes (e.g. grade, GSM)
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  defaultUnit  Unit         @relation(fields: [defaultUnitId], references: [id])
+
+  @@index([orgId, status])
+  @@index([orgId, name])
+}
+
+// ============================================================================
+// SINGLE SHARED ACCOUNTING ENGINE (CoA, Periods, Immutable Journals)
+// ============================================================================
+
+model Account {
+  id              String       @id @default(uuid()) @db.Uuid
+  orgId           String       @db.Uuid
+  code            String       @db.VarChar(20)
+  name            String       @db.VarChar(120)
+  type            AccountType
+  subType         String?      @db.VarChar(60)
+  parentAccountId String?      @db.Uuid
+  isSystem        Boolean      @default(false)
+  description     String?      @db.VarChar(300)
+  status          RecordStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  organization  Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  parentAccount Account?      @relation("AccountHierarchy", fields: [parentAccountId], references: [id])
+  childAccounts Account[]     @relation("AccountHierarchy")
+  journalLines  JournalLine[]
+
+  @@unique([orgId, code])
+  @@index([orgId, type])
+}
+
+model AccountingPeriod {
+  id        String       @id @default(uuid()) @db.Uuid
+  orgId     String       @db.Uuid
+  name      String       @db.VarChar(60) // e.g. "FY 2026-27"
+  startDate DateTime     @db.Date
+  endDate   DateTime     @db.Date
+  status    PeriodStatus @default(OPEN)
+  closedBy  String?      @db.Uuid
+  closedAt  DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  journals     Journal[]
+
+  @@index([orgId, startDate, endDate])
+}
+
+model Journal {
+  id                String        @id @default(uuid()) @db.Uuid
+  orgId             String        @db.Uuid
+  branchId          String?       @db.Uuid
+  periodId          String?       @db.Uuid
+  journalNumber     String        @db.VarChar(40)
+  entryDate         DateTime      @db.Date
+  sourceType        String        @db.VarChar(60) // e.g. MANUAL, INVOICE, BILL, PAYMENT, FARMER_SETTLEMENT
+  sourceId          String?       @db.Uuid
+  idempotencyKey    String?       @db.VarChar(120)
+  memo              String?       @db.VarChar(500)
+  status            JournalStatus @default(DRAFT)
+  reversedJournalId String?       @db.Uuid
+  createdBy         String?       @db.Uuid
+  approvedBy        String?       @db.Uuid
+  postedBy          String?       @db.Uuid
+  postedAt          DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  organization    Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branch          Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  period          AccountingPeriod? @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  reversedJournal Journal?          @relation("JournalReversal", fields: [reversedJournalId], references: [id])
+  reversals       Journal[]         @relation("JournalReversal")
+  lines           JournalLine[]
+
+  @@unique([orgId, journalNumber])
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, entryDate])
+  @@index([orgId, sourceType, sourceId])
+}
+
+model JournalLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  journalId   String   @db.Uuid
+  accountId   String   @db.Uuid
+  partyId     String?  @db.Uuid
+  description String?  @db.VarChar(300)
+  debit       Decimal  @default(0) @db.Decimal(20, 4)
+  credit      Decimal  @default(0) @db.Decimal(20, 4)
+  createdAt   DateTime @default(now())
+
+  journal Journal @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id])
+  party   Party?  @relation(fields: [partyId], references: [id], onDelete: SetNull)
+
+  @@index([journalId])
+  @@index([accountId])
+  @@index([partyId])
+}
+
+// ============================================================================
+// AUDIT TRAIL & SAAS SUBSCRIPTIONS
+// ============================================================================
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @db.Uuid
+  userId     String?  @db.Uuid
+  entityType String   @db.VarChar(60)
+  entityId   String   @db.VarChar(60)
+  action     String   @db.VarChar(40) // CREATE, UPDATE, POST, REVERSE, DELETE, APPROVE
+  before     Json?
+  after      Json?
+  ipAddress  String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, entityType, entityId])
+  @@index([orgId, createdAt])
+}
+
+model OrganizationSubscription {
+  id                 String    @id @default(uuid()) @db.Uuid
+  orgId              String    @unique @db.Uuid
+  planCode           String    @default("STARTER") @db.VarChar(40)
+  status             String    @default("TRIAL") @db.VarChar(30) // TRIAL, ACTIVE, GRACE, SUSPENDED
+  maxBranches        Int       @default(1)
+  maxUsers           Int       @default(2)
+  enabledIndustries  String[]  @default(["GENERAL"])
+  trialEndsAt        DateTime?
+  currentPeriodEndAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
