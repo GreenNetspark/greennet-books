@@ -100,12 +100,12 @@ Follow these principles throughout development:
 | @tabler/icons-react | ^3.52.0 | ✅ Installed |
 | Lucide React | ^1.79.0 | ✅ Installed |
 | Base UI | ^1.9.0 | ✅ Installed |
-| PostgreSQL | — | ⚠️ Schema ready; awaiting `DATABASE_URL` & migration |
-| Prisma ORM | ^6.19.3 | ✅ Installed (`apps/web/prisma/schema.prisma` + client generated) |
+| PostgreSQL | 18 (Neon) | ✅ Connected (`proud-glitter-50215153`, branch `gns-books`, initial migration applied) |
+| Prisma ORM | ^6.19.3 | ✅ Installed (`apps/web/prisma/schema.prisma`, `20261204192240_init_core_schema` applied) |
 | NextAuth / Auth | — | ❌ Not installed (Phase 1 Task 2) |
 | Redis / BullMQ | — | ❌ Not installed |
 
-**Backend status:** Prisma ORM and the core multi-tenant schema are now set up in `apps/web/prisma/schema.prisma` with the shared client at `apps/web/src/shared/database/prisma.ts`. PostgreSQL connection (`DATABASE_URL`), authentication, and API routes are not yet connected — UI screens still use mock in-memory data until Tasks 2–4 complete.
+**Backend status:** Neon PostgreSQL 18 (`gns-books` branch) is connected via `apps/web/.env` (pooled `DATABASE_URL` + direct `DIRECT_URL`), and migration `20261204192240_init_core_schema` has created all 15 core tables in `public`. Authentication and API routes are not yet built — UI screens still use mock in-memory data until Tasks 2–4 complete.
 
 ### Repository Structure (Actual)
 
