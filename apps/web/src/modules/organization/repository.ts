@@ -122,7 +122,7 @@ export const organizationRepository = {
           },
         });
 
-        // 2. Create Default Branch
+        // 2. Create Default Branch & Default Warehouse
         const branch = await tx.branch.create({
           data: {
             orgId: org.id,
@@ -130,6 +130,17 @@ export const organizationRepository = {
             code: "MAIN",
             stateName: input.stateName,
             stateCode: input.stateCode,
+            address: input.branchAddress || null,
+            isDefault: true,
+          },
+        });
+
+        await tx.warehouse.create({
+          data: {
+            orgId: org.id,
+            branchId: branch.id,
+            name: "Main Warehouse",
+            code: "MAIN",
             address: input.branchAddress || null,
             isDefault: true,
           },

@@ -178,11 +178,11 @@ export const accountingService = {
     };
   },
 
-  /**
-   * Single shared journal entry creation/posting engine for ALL modules
-   * (Manual journals, Sales Invoices, Purchase Bills, Advances, FarmerOne settlements).
-   */
-  async createJournal(ctx: TenantContext, input: CreateJournalInput) {
+  async createJournalInTx(
+    tx: Prisma.TransactionClient,
+    ctx: TenantContext,
+    input: CreateJournalInput
+  ) {
     assertTenantContext(ctx);
     assertBalancedLines(input.lines);
 
@@ -196,121 +196,126 @@ export const accountingService = {
 
     const normalizedKey = input.idempotencyKey?.trim() || null;
 
-    return prisma.$transaction(
-      async (tx) => {
-        // 1. Idempotency check
-        if (normalizedKey) {
-          const existing = await tx.journal.findFirst({
-            where: { orgId: ctx.orgId, idempotencyKey: normalizedKey },
+    if (normalizedKey) {
+      const existing = await tx.journal.findFirst({
+        where: { orgId: ctx.orgId, idempotencyKey: normalizedKey },
+        include: {
+          lines: {
             include: {
-              lines: {
-                include: {
-                  account: { select: { id: true, code: true, name: true, type: true } },
-                  party: { select: { id: true, name: true } },
-                },
-              },
+              account: { select: { id: true, code: true, name: true, type: true } },
+              party: { select: { id: true, name: true } },
             },
-          });
-          if (existing) {
-            return serializeJournal(existing);
-          }
-        }
+          },
+        },
+      });
+      if (existing) {
+        return serializeJournal(existing);
+      }
+    }
 
-        // 2. Period lock check when posting
-        const periodId = input.postImmediately
-          ? await assertPeriodOpen(tx, ctx.orgId, entryDate)
-          : null;
+    const periodId = input.postImmediately
+      ? await assertPeriodOpen(tx, ctx.orgId, entryDate)
+      : null;
 
-        // 3. Tenant ownership verification for all referenced accounts and parties
-        const accountIds = [...new Set(input.lines.map((l) => l.accountId))];
-        const partyIds = [
-          ...new Set(input.lines.map((l) => l.partyId).filter((id): id is string => Boolean(id))),
-        ];
+    const accountIds = [...new Set(input.lines.map((l) => l.accountId))];
+    const partyIds = [
+      ...new Set(input.lines.map((l) => l.partyId).filter((id): id is string => Boolean(id))),
+    ];
 
-        const [validAccounts, validParties] = await Promise.all([
-          tx.account.findMany({
-            where: { orgId: ctx.orgId, id: { in: accountIds }, status: "ACTIVE" },
+    const [validAccounts, validParties] = await Promise.all([
+      tx.account.findMany({
+        where: { orgId: ctx.orgId, id: { in: accountIds }, status: "ACTIVE" },
+        select: { id: true },
+      }),
+      partyIds.length > 0
+        ? tx.party.findMany({
+            where: { orgId: ctx.orgId, id: { in: partyIds } },
             select: { id: true },
-          }),
-          partyIds.length > 0
-            ? tx.party.findMany({
-                where: { orgId: ctx.orgId, id: { in: partyIds } },
-                select: { id: true },
-              })
-            : Promise.resolve([]),
-        ]);
+          })
+        : Promise.resolve([]),
+    ]);
 
-        if (validAccounts.length !== accountIds.length) {
-          throw new AccountingError(
-            "One or more accounts do not exist or are inactive in this organization.",
-            400
-          );
-        }
-        if (validParties.length !== partyIds.length) {
-          throw new AccountingError(
-            "One or more referenced contacts do not belong to this organization.",
-            400
-          );
-        }
+    if (validAccounts.length !== accountIds.length) {
+      throw new AccountingError(
+        "One or more accounts do not exist or are inactive in this organization.",
+        400
+      );
+    }
+    if (validParties.length !== partyIds.length) {
+      throw new AccountingError(
+        "One or more referenced contacts do not belong to this organization.",
+        400
+      );
+    }
 
-        // 4. Create Journal + Lines
-        const journalNumber = await generateJournalNumber(tx, ctx.orgId);
-        const now = new Date();
-        const status: JournalStatus = input.postImmediately ? "POSTED" : "DRAFT";
+    const journalNumber = await generateJournalNumber(tx, ctx.orgId);
+    const now = new Date();
+    const status: JournalStatus = input.postImmediately ? "POSTED" : "DRAFT";
 
-        const created = await tx.journal.create({
-          data: {
-            orgId: ctx.orgId,
-            branchId: ctx.branchId ?? null,
-            periodId,
-            journalNumber,
-            entryDate,
-            sourceType: input.sourceType,
-            sourceId: input.sourceId ?? null,
-            idempotencyKey: normalizedKey,
-            memo: input.memo ?? null,
-            status,
-            createdBy: ctx.userId,
-            postedBy: input.postImmediately ? ctx.userId : null,
-            postedAt: input.postImmediately ? now : null,
-            lines: {
-              create: input.lines.map((line) => ({
-                accountId: line.accountId,
-                partyId: line.partyId ?? null,
-                description: line.description ?? null,
-                debit: new Prisma.Decimal(formatScaledDecimal(toScaledBigInt(line.debit))),
-                credit: new Prisma.Decimal(formatScaledDecimal(toScaledBigInt(line.credit))),
-              })),
-            },
-          },
-          include: {
-            lines: {
-              include: {
-                account: { select: { id: true, code: true, name: true, type: true } },
-                party: { select: { id: true, name: true } },
-              },
-              orderBy: { createdAt: "asc" },
-            },
-          },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            orgId: ctx.orgId,
-            userId: ctx.userId,
-            entityType: "Journal",
-            entityId: created.id,
-            action: input.postImmediately ? "POST" : "CREATE",
-            after: {
-              journalNumber: created.journalNumber,
-              status: created.status,
-              sourceType: created.sourceType,
-            },
-          },
-        });
-
-        return serializeJournal(created);
+    const created = await tx.journal.create({
+      data: {
+        orgId: ctx.orgId,
+        branchId: ctx.branchId ?? null,
+        periodId,
+        journalNumber,
+        entryDate,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId ?? null,
+        idempotencyKey: normalizedKey,
+        memo: input.memo ?? null,
+        status,
+        createdBy: ctx.userId,
+        postedBy: input.postImmediately ? ctx.userId : null,
+        postedAt: input.postImmediately ? now : null,
+        lines: {
+          create: input.lines.map((line) => ({
+            accountId: line.accountId,
+            partyId: line.partyId ?? null,
+            description: line.description ?? null,
+            debit: new Prisma.Decimal(formatScaledDecimal(toScaledBigInt(line.debit))),
+            credit: new Prisma.Decimal(formatScaledDecimal(toScaledBigInt(line.credit))),
+          })),
+        },
       },
+      include: {
+        lines: {
+          include: {
+            account: { select: { id: true, code: true, name: true, type: true } },
+            party: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        orgId: ctx.orgId,
+        userId: ctx.userId,
+        entityType: "Journal",
+        entityId: created.id,
+        action: input.postImmediately ? "POST" : "CREATE",
+        after: {
+          journalNumber: created.journalNumber,
+          status: created.status,
+          sourceType: created.sourceType,
+        },
+      },
+    });
+
+    return serializeJournal(created);
+  },
+
+  /**
+   * Single shared journal entry creation/posting engine for ALL modules
+   * (Manual journals, Sales Invoices, Purchase Bills, Advances, FarmerOne settlements).
+   */
+  async createJournal(ctx: TenantContext, input: CreateJournalInput) {
+    assertTenantContext(ctx);
+    assertBalancedLines(input.lines);
+
+    return prisma.$transaction(
+      (tx) => this.createJournalInTx(tx, ctx, input),
       { maxWait: 10000, timeout: 15000 }
     );
   },
@@ -378,96 +383,103 @@ export const accountingService = {
     });
   },
 
+  async reverseJournalInTx(
+    tx: Prisma.TransactionClient,
+    ctx: TenantContext,
+    journalId: string,
+    reason?: string
+  ) {
+    assertTenantContext(ctx);
+    const original = await tx.journal.findFirst({
+      where: { id: journalId, orgId: ctx.orgId },
+      include: { lines: true },
+    });
+
+    if (!original) {
+      throw new AccountingError("Journal entry not found.", 404);
+    }
+    if (original.status !== "POSTED") {
+      throw new AccountingError(
+        `Only POSTED journals can be reversed (current: ${original.status}).`,
+        409
+      );
+    }
+
+    const reversalDate = new Date();
+    const utcDate = new Date(
+      Date.UTC(
+        reversalDate.getUTCFullYear(),
+        reversalDate.getUTCMonth(),
+        reversalDate.getUTCDate()
+      )
+    );
+    const periodId = await assertPeriodOpen(tx, ctx.orgId, utcDate);
+    const reversalNumber = await generateJournalNumber(tx, ctx.orgId);
+
+    const reversal = await tx.journal.create({
+      data: {
+        orgId: ctx.orgId,
+        branchId: original.branchId,
+        periodId,
+        journalNumber: reversalNumber,
+        entryDate: utcDate,
+        sourceType: "REVERSAL",
+        sourceId: original.id,
+        memo: reason?.trim()
+          ? `Reversal of ${original.journalNumber}: ${reason.trim()}`
+          : `Reversal of ${original.journalNumber}`,
+        status: "POSTED",
+        reversedJournalId: original.id,
+        createdBy: ctx.userId,
+        postedBy: ctx.userId,
+        postedAt: new Date(),
+        lines: {
+          create: original.lines.map((line) => ({
+            accountId: line.accountId,
+            partyId: line.partyId,
+            description: line.description
+              ? `Reversal: ${line.description}`
+              : `Reversal of ${original.journalNumber}`,
+            debit: line.credit,
+            credit: line.debit,
+          })),
+        },
+      },
+      include: {
+        lines: {
+          include: {
+            account: { select: { id: true, code: true, name: true, type: true } },
+            party: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+
+    await tx.journal.update({
+      where: { id: original.id },
+      data: { status: "REVERSED" },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        orgId: ctx.orgId,
+        userId: ctx.userId,
+        entityType: "Journal",
+        entityId: original.id,
+        action: "REVERSE",
+        before: { status: "POSTED" },
+        after: { status: "REVERSED", reversalJournalId: reversal.id },
+      },
+    });
+
+    return serializeJournal(reversal);
+  },
+
   async reverseJournal(ctx: TenantContext, journalId: string, reason?: string) {
     assertTenantContext(ctx);
-
     return prisma.$transaction(
-      async (tx) => {
-        const original = await tx.journal.findFirst({
-          where: { id: journalId, orgId: ctx.orgId },
-          include: { lines: true },
-        });
-
-        if (!original) {
-          throw new AccountingError("Journal entry not found.", 404);
-        }
-        if (original.status !== "POSTED") {
-          throw new AccountingError(
-            `Only POSTED journals can be reversed (current: ${original.status}).`,
-            409
-          );
-        }
-
-        const reversalDate = new Date();
-        const utcDate = new Date(
-          Date.UTC(
-            reversalDate.getUTCFullYear(),
-            reversalDate.getUTCMonth(),
-            reversalDate.getUTCDate()
-          )
-        );
-        const periodId = await assertPeriodOpen(tx, ctx.orgId, utcDate);
-        const reversalNumber = await generateJournalNumber(tx, ctx.orgId);
-
-        const reversal = await tx.journal.create({
-          data: {
-            orgId: ctx.orgId,
-            branchId: original.branchId,
-            periodId,
-            journalNumber: reversalNumber,
-            entryDate: utcDate,
-            sourceType: "REVERSAL",
-            sourceId: original.id,
-            memo: reason?.trim()
-              ? `Reversal of ${original.journalNumber}: ${reason.trim()}`
-              : `Reversal of ${original.journalNumber}`,
-            status: "POSTED",
-            reversedJournalId: original.id,
-            createdBy: ctx.userId,
-            postedBy: ctx.userId,
-            postedAt: new Date(),
-            lines: {
-              create: original.lines.map((line) => ({
-                accountId: line.accountId,
-                partyId: line.partyId,
-                description: line.description
-                  ? `Reversal: ${line.description}`
-                  : `Reversal of ${original.journalNumber}`,
-                debit: line.credit,
-                credit: line.debit,
-              })),
-            },
-          },
-          include: {
-            lines: {
-              include: {
-                account: { select: { id: true, code: true, name: true, type: true } },
-                party: { select: { id: true, name: true } },
-              },
-              orderBy: { createdAt: "asc" },
-            },
-          },
-        });
-
-        await tx.journal.update({
-          where: { id: original.id },
-          data: { status: "REVERSED" },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            orgId: ctx.orgId,
-            userId: ctx.userId,
-            entityType: "Journal",
-            entityId: original.id,
-            action: "REVERSE",
-            before: { status: "POSTED" },
-            after: { status: "REVERSED", reversalJournalId: reversal.id },
-          },
-        });
-
-        return serializeJournal(reversal);
-      },
+      (tx) => this.reverseJournalInTx(tx, ctx, journalId, reason),
       { maxWait: 10000, timeout: 15000 }
     );
   },

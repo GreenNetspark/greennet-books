@@ -182,20 +182,20 @@ greennet-books/
 | Customer Form | ✅ Implemented | GSTIN validation, async duplicate check, saves to Neon PostgreSQL |
 | Formatters | ✅ Implemented | INR format, GSTIN regex, phone format |
 | Dashboard | ⚠️ Partial | Customer counts, receivables, CoA count, GST status from Neon DB |
-| Vendors / Suppliers | ❌ Not implemented | Navigation declared only |
-| Sales (Invoices etc.) | ❌ Not implemented | Navigation declared only |
-| Purchases | ❌ Not implemented | Navigation declared only |
+| Vendors / Suppliers | ✅ Implemented | `/purchases/vendors` using shared `/api/contacts?role=SUPPLIER` (`Party` + `PartyRole`) |
+| Sales (Invoices etc.) | ✅ Invoices Ready | `/sales/invoices` + `/api/transactions` with GST, automatic stock deduction & GL posting (`AR`, `Revenue`, `GST Payable`, `COGS`) |
+| Purchases | ✅ Bills Ready | `/purchases/bills` + `/api/transactions` with GST ITC, weighted-avg stock addition & GL posting (`Inventory`/`Expense`, `ITC`, `AP`) |
 | Banking | ❌ Not implemented | Navigation declared only |
 | Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) in Phase 2 |
-| Inventory | ❌ Not implemented | Navigation declared only |
+| Inventory | ✅ Core Implemented | `/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost, adjustments, wastage, transfers (`Warehouse`, `InventoryBalance`, `StockMovement`) |
 | Expenses | ❌ Not implemented | Navigation declared only |
-| GST / Taxation | ❌ Not implemented | Navigation declared only |
+| GST / Taxation | ⚠️ Calculation Engine Ready | Intra-state CGST+SGST & inter-state IGST calculation integrated on Invoices & Bills; GSTR returns in Phase 2 |
 | Fixed Assets | ❌ Not implemented | Navigation declared only |
 | Reports | ❌ Not implemented | Navigation declared only |
 | Authentication | ✅ Implemented | Neon Auth (`@neon/auth`), `/auth/*`, `src/proxy.ts` |
 | Multi-tenancy | ✅ Implemented | `Organization`, `Branch`, `OrganizationMember`, `gb_active_org`, `orgId` isolation |
 | Database / Prisma | ✅ Implemented | Neon Postgres 18 + Prisma `6.19.3` (`init_core_schema` applied) |
-| API Routes | ⚠️ Core Ready | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*` |
+| API Routes | ⚠️ Phase 2 Active | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*`, `/api/products/*`, `/api/units`, `/api/inventory/*`, `/api/transactions/*` |
 | FarmerOne module | ❌ Not implemented | — |
 | Textile module | ❌ Not implemented | — |
 | Any other industry | ❌ Not implemented | — |
