@@ -72,7 +72,7 @@ export default function CustomersPage() {
   // Handle Toggle Active/Inactive status
   const handleToggleStatus = async (customer: Customer) => {
     try {
-      const updated = await toggleCustomerStatus(customer.id);
+      const updated = await toggleCustomerStatus(customer.id, customer.status);
       setData((prev) =>
         prev.map((c) => (c.id === updated.id ? { ...c, status: updated.status } : c))
       );

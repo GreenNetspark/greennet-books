@@ -7,12 +7,14 @@ import { Topbar } from "./Topbar";
 import { motion, AnimatePresence } from "motion/react";
 import { usePathname } from "next/navigation";
 import { pageVariants } from "@/lib/motion";
+import type { AuthenticatedSession } from "@/shared/auth/session";
 
 interface AppShellProps {
   children: React.ReactNode;
+  session?: AuthenticatedSession | null;
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, session }: AppShellProps) {
   const pathname = usePathname();
 
   return (
@@ -27,7 +29,7 @@ export function AppShell({ children }: AppShellProps) {
       className="flex flex-col min-h-screen w-full bg-background"
     >
       {/* Full-width Zoho Books-style Dark Topbar */}
-      <Topbar />
+      <Topbar session={session} />
 
       {/* Below Topbar: Light Sidebar + Main Content with zero dead gap */}
       <div className="flex flex-1 min-w-0 w-full">

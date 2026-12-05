@@ -85,8 +85,8 @@ export const navigationConfig: NavGroup[] = [
     shortTitle: "Account...",
     icon: IconBook2,
     items: [
-      { title: "Chart of Accounts", href: "/accounting/coa", isComingSoon: true },
-      { title: "Journal Entries", href: "/accounting/journals", isComingSoon: true },
+      { title: "Chart of Accounts", href: "/accounting/coa" },
+      { title: "Journal Entries", href: "/accounting/journals" },
       { title: "General Ledger", href: "/accounting/ledger", isComingSoon: true },
       { title: "Trial Balance", href: "/accounting/trial-balance", isComingSoon: true },
       { title: "Profit and Loss", href: "/accounting/pnl", isComingSoon: true },

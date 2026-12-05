@@ -2,7 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { authClient } from "@/lib/auth/client";
 import {
   IconMenu2,
   IconSearch,
@@ -34,22 +36,68 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { useSidebar } from "@/components/ui/sidebar";
+import type { AuthenticatedSession, OrganizationSummary } from "@/shared/auth/session";
 
-const ORGANIZATIONS = [
-  { id: "org-1", name: "GreenNet Technologies", gstin: "29AAAAA0000A1Z5", type: "Headquarters" },
-  { id: "org-2", name: "GreenNet Retail LLP", gstin: "27BBBBB1111B1Z2", type: "Subsidiary" },
-  { id: "org-3", name: "GreenNet Global", gstin: "33CCCCC2222C1Z9", type: "Branch Entity" },
-];
+interface TopbarProps {
+  session?: AuthenticatedSession | null;
+}
 
-export function Topbar() {
+export function Topbar({ session: serverSession }: TopbarProps) {
+  const router = useRouter();
+  const { data: clientSession } = authClient.useSession();
   const { toggleSidebar } = useSidebar();
-  const [selectedOrg, setSelectedOrg] = useState(ORGANIZATIONS[0]);
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [switchingOrgId, setSwitchingOrgId] = useState<string | null>(null);
 
-  const handleOrgChange = (org: typeof ORGANIZATIONS[0]) => {
-    setSelectedOrg(org);
-    toast.success(`Switched to ${org.name}`, { id: "org-switch" });
+  const organizations = serverSession?.organizations ?? [];
+  const activeOrg = serverSession?.activeOrganization ?? organizations[0] ?? null;
+
+  const userName = clientSession?.user?.name || serverSession?.name || "Account User";
+  const userEmail = clientSession?.user?.email || serverSession?.email || "";
+  const userRoleLabel = activeOrg?.role ? activeOrg.role.replace(/_/g, " ") : "Member";
+  const userInitials = userName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "GN";
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      await authClient.signOut();
+      toast.success("Signed out successfully.");
+      router.replace("/auth/sign-in");
+      router.refresh();
+    } catch {
+      toast.error("Failed to sign out. Please try again.");
+      setIsSigningOut(false);
+    }
+  };
+
+  const handleOrgChange = async (org: OrganizationSummary) => {
+    if (org.orgId === activeOrg?.orgId || switchingOrgId) return;
+    setSwitchingOrgId(org.orgId);
+    try {
+      const res = await fetch("/api/organizations/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId: org.orgId }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error?.message || "Failed to switch organization");
+        return;
+      }
+      toast.success(`Switched to ${org.name}`, { id: "org-switch" });
+      router.refresh();
+    } catch {
+      toast.error("Unable to switch organization.");
+    } finally {
+      setSwitchingOrgId(null);
+    }
   };
 
   const showComingSoon = (msg: string) => {
@@ -134,29 +182,44 @@ export function Topbar() {
                 />
               }
             >
-              <span className="max-w-[95px] sm:max-w-[165px] truncate">{selectedOrg.name}</span>
+              <span className="max-w-[95px] sm:max-w-[165px] truncate">
+                {activeOrg?.name || "Select Organization"}
+              </span>
               <IconChevronDown className="size-3.5 text-slate-300 shrink-0" stroke={2} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64 p-1">
               <DropdownMenuLabel>Switch Organization</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {ORGANIZATIONS.map((org) => (
+              {organizations.map((org) => (
                 <DropdownMenuItem
-                  key={org.id}
+                  key={org.orgId}
                   onClick={() => handleOrgChange(org)}
+                  disabled={switchingOrgId === org.orgId}
                   className="flex items-start justify-between p-2 cursor-pointer"
                 >
-                  <div>
-                    <div className="font-medium text-[13.5px] text-foreground">{org.name}</div>
-                    <div className="text-[11.5px] text-muted-foreground">
-                      {org.type} · {org.gstin}
+                  <div className="min-w-0 pr-2">
+                    <div className="font-medium text-[13.5px] text-foreground truncate">{org.name}</div>
+                    <div className="text-[11.5px] text-muted-foreground truncate">
+                      {org.primaryIndustry.replace(/_/g, " ")} · {org.gstin || "Unregistered"}
                     </div>
                   </div>
-                  {selectedOrg.id === org.id && (
+                  {activeOrg?.orgId === org.orgId && (
                     <IconCheck className="size-4 text-primary shrink-0 mt-0.5" stroke={2} />
                   )}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                render={
+                  <Link
+                    href="/onboarding"
+                    className="flex items-center gap-2 p-2 cursor-pointer font-medium text-primary text-[13px]"
+                  />
+                }
+              >
+                <IconPlus className="size-4" stroke={2} />
+                <span>Create New Organization</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -296,16 +359,18 @@ export function Topbar() {
               }
             >
               <div className="size-8 rounded-full bg-slate-200 text-[#1e2639] flex items-center justify-center font-semibold text-[12px] shrink-0">
-                PB
+                {userInitials}
               </div>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60 p-1 text-[13.5px]">
               <div className="p-2.5 border-b border-border">
-                <p className="font-semibold text-foreground">Pavan Bhat</p>
-                <p className="text-[12px] text-muted-foreground truncate">shreekrishnabhat.km@gmail.com</p>
+                <p className="font-semibold text-foreground truncate">{userName}</p>
+                {userEmail && (
+                  <p className="text-[12px] text-muted-foreground truncate">{userEmail}</p>
+                )}
                 <div className="mt-1.5">
-                  <Badge variant="outline" className="text-[11px] text-primary border-primary/30 bg-primary/5">
-                    <IconShieldCheck className="size-3.5 mr-1" stroke={1.75} /> Organization Owner
+                  <Badge variant="outline" className="text-[11px] text-primary border-primary/30 bg-primary/5 capitalize">
+                    <IconShieldCheck className="size-3.5 mr-1" stroke={1.75} /> {userRoleLabel.toLowerCase()}
                   </Badge>
                 </div>
               </div>
@@ -325,11 +390,12 @@ export function Topbar() {
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() => toast.success("Sign out simulated", { id: "coming-soon" })}
+                onClick={handleSignOut}
+                disabled={isSigningOut}
                 className="text-destructive focus:text-destructive cursor-pointer"
               >
                 <IconLogout className="size-4 mr-2" stroke={1.75} />
-                <span>Sign out</span>
+                <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

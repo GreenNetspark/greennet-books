@@ -92,16 +92,27 @@ export default function CreateCustomerPage() {
 
   // Live duplicate checking for customer name or GSTIN
   useEffect(() => {
-    if ((watchedName && watchedName.length >= 3) || (watchedGstin && watchedGstin.length >= 10)) {
-      const check = checkDuplicate(watchedName || "", watchedGstin || "");
-      if (check.isDuplicate && check.reason) {
-        setDuplicateWarning(check.reason);
-      } else {
-        setDuplicateWarning(null);
-      }
-    } else {
+    const shouldCheck =
+      (watchedName && watchedName.trim().length >= 3) ||
+      (watchedGstin && watchedGstin.trim().length >= 10);
+
+    if (!shouldCheck) {
       setDuplicateWarning(null);
+      return;
     }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const check = await checkDuplicate(watchedName || "", watchedGstin || "");
+      if (!cancelled) {
+        setDuplicateWarning(check.isDuplicate && check.reason ? check.reason : null);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [watchedName, watchedGstin]);
 
   const onSubmit = async (values: CustomerFormValues) => {

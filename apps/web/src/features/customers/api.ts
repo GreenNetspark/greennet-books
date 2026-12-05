@@ -1,14 +1,10 @@
 import { Customer } from "@/types/customer";
-import { INITIAL_MOCK_CUSTOMERS } from "./mock-data";
 import { CustomerFormValues } from "./schema";
-
-// In-memory store initialized with mock data
-let customersStore: Customer[] = [...INITIAL_MOCK_CUSTOMERS];
 
 export interface GetCustomersParams {
   query?: string;
   status?: string; // "all" | "active" | "inactive"
-  type?: string;   // "all" | "business" | "individual"
+  type?: string; // "all" | "business" | "individual"
   hasBalance?: boolean;
   stateOverride?: "normal" | "empty" | "error" | "permission_denied";
 }
@@ -25,15 +21,11 @@ export interface CustomersResponse {
 }
 
 /**
- * Fetch customers with filtering, search, and simulated network delay
+ * Fetch customers for the active organization from /api/contacts.
  */
 export async function getCustomers(
   params: GetCustomersParams = {}
 ): Promise<CustomersResponse> {
-  // Simulate 350ms network delay
-  await new Promise((resolve) => setTimeout(resolve, 350));
-
-  // Handle simulated states for QA / development testing
   if (params.stateOverride === "error") {
     throw new Error("Failed to load customer records from financial engine.");
   }
@@ -53,143 +45,124 @@ export async function getCustomers(
     };
   }
 
-  let filtered = [...customersStore];
+  const search = new URLSearchParams();
+  search.set("role", "CUSTOMER");
+  if (params.query?.trim()) search.set("query", params.query.trim());
+  if (params.status && params.status !== "all") search.set("status", params.status);
+  if (params.type && params.type !== "all") search.set("type", params.type);
+  if (params.hasBalance) search.set("hasBalance", "true");
 
-  // 1. Search Query (name, contactPerson, email, mobile, gstin)
-  if (params.query && params.query.trim()) {
-    const q = params.query.trim().toLowerCase();
-    filtered = filtered.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.contactPerson.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q) ||
-        c.mobile.includes(q) ||
-        (c.gstin && c.gstin.toLowerCase().includes(q))
-    );
+  const response = await fetch(`/api/contacts?${search.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(`PERMISSION_DENIED: ${payload?.error?.message || "Access denied."}`);
+    }
+    throw new Error(payload?.error?.message || "Failed to load customers.");
   }
-
-  // 2. Status Filter
-  if (params.status && params.status !== "all") {
-    filtered = filtered.filter((c) => c.status === params.status);
-  }
-
-  // 3. Type Filter
-  if (params.type && params.type !== "all") {
-    filtered = filtered.filter((c) => c.type === params.type);
-  }
-
-  // 4. Has Balance Filter
-  if (params.hasBalance) {
-    filtered = filtered.filter((c) => c.receivables > 0 || c.advanceBalance > 0);
-  }
-
-  // Calculate summary metrics across all records in the store
-  const totalReceivables = customersStore.reduce((acc, c) => acc + (c.receivables || 0), 0);
-  const totalAdvances = customersStore.reduce((acc, c) => acc + (c.advanceBalance || 0), 0);
-  const activeCount = customersStore.filter((c) => c.status === "active").length;
 
   return {
-    data: filtered,
-    total: filtered.length,
-    summary: {
-      totalReceivables,
-      totalAdvances,
-      activeCount,
-      totalCount: customersStore.length,
+    data: payload.data ?? [],
+    total: payload.total ?? 0,
+    summary: payload.summary ?? {
+      totalReceivables: 0,
+      totalAdvances: 0,
+      activeCount: 0,
+      totalCount: 0,
     },
   };
 }
 
 /**
- * Check if a customer name or GSTIN already exists
+ * Check if a contact name or GSTIN already exists in the active organization.
  */
-export function checkDuplicate(name: string, gstin?: string): {
+export async function checkDuplicate(
+  name: string,
+  gstin?: string
+): Promise<{
   isDuplicate: boolean;
   reason?: string;
-} {
-  const trimmedName = name.trim().toLowerCase();
-  const nameExists = customersStore.some(
-    (c) => c.name.trim().toLowerCase() === trimmedName
-  );
+}> {
+  const search = new URLSearchParams();
+  if (name.trim()) search.set("name", name.trim());
+  if (gstin?.trim()) search.set("gstin", gstin.trim());
 
-  if (nameExists) {
-    return {
-      isDuplicate: true,
-      reason: `A customer named "${name.trim()}" already exists in your organization.`,
-    };
+  const response = await fetch(`/api/contacts/check-duplicate?${search.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return { isDuplicate: false };
   }
 
-  if (gstin && gstin.trim()) {
-    const cleanGstin = gstin.trim().toUpperCase();
-    const gstinExists = customersStore.find(
-      (c) => c.gstin && c.gstin.toUpperCase() === cleanGstin
-    );
-    if (gstinExists) {
-      return {
-        isDuplicate: true,
-        reason: `A customer with GSTIN ${cleanGstin} already exists (${gstinExists.name}).`,
-      };
-    }
-  }
-
-  return { isDuplicate: false };
+  const payload = await response.json().catch(() => null);
+  return payload?.data ?? { isDuplicate: false };
 }
 
 /**
- * Create a new customer in the store
+ * Create a new customer in PostgreSQL via /api/contacts.
  */
 export async function createCustomer(
   input: CustomerFormValues,
   isDraft: boolean = false
 ): Promise<Customer> {
-  // Simulate 400ms network delay
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  const response = await fetch("/api/contacts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...input,
+      roles: ["CUSTOMER"],
+      isDraft,
+      creditLimit: Number.isNaN(input.creditLimit) ? null : input.creditLimit ?? null,
+      openingBalance: Number.isNaN(input.openingBalance) ? 0 : input.openingBalance ?? 0,
+    }),
+  });
 
-  const duplicateCheck = checkDuplicate(input.name, input.gstin);
-  if (duplicateCheck.isDuplicate && !isDraft) {
-    // We flag warning or allow with warning, but for strict test:
-    console.warn("Duplicate detected:", duplicateCheck.reason);
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(payload?.error?.message || "Failed to create customer.");
   }
 
-  const newCustomer: Customer = {
-    id: `c-${Math.random().toString(36).slice(2, 9)}`,
-    name: input.name.trim(),
-    type: input.type,
-    contactPerson: input.contactPerson.trim(),
-    email: input.email.trim().toLowerCase(),
-    mobile: input.mobile.trim(),
-    gstRegistrationType: input.gstRegistrationType,
-    gstin: input.gstin ? input.gstin.trim().toUpperCase() : undefined,
-    placeOfSupply: input.placeOfSupply,
-    paymentTerms: input.paymentTerms,
-    creditLimit: input.creditLimit || undefined,
-    openingBalance: input.openingBalance || 0,
-    receivables: input.openingBalance || 0,
-    advanceBalance: 0,
-    status: isDraft ? "inactive" : "active",
-    billingAddress: input.billingAddress.trim(),
-    shippingAddress: input.sameAsBilling
-      ? input.billingAddress.trim()
-      : input.shippingAddress.trim(),
-    notes: input.notes?.trim() || undefined,
-    createdAt: new Date().toISOString(),
-  };
-
-  // Prepend to store so newly created customers appear at the top
-  customersStore = [newCustomer, ...customersStore];
-
-  return newCustomer;
+  return payload.data;
 }
 
 /**
- * Toggle customer active/inactive status
+ * Toggle customer active/inactive status via PATCH /api/contacts/[id].
  */
-export async function toggleCustomerStatus(id: string): Promise<Customer> {
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  const customer = customersStore.find((c) => c.id === id);
-  if (!customer) {
-    throw new Error("Customer not found");
+export async function toggleCustomerStatus(
+  id: string,
+  currentStatus?: Customer["status"]
+): Promise<Customer> {
+  let statusToSet: "ACTIVE" | "INACTIVE";
+
+  if (currentStatus) {
+    statusToSet = currentStatus === "active" ? "INACTIVE" : "ACTIVE";
+  } else {
+    const getRes = await fetch(`/api/contacts/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    });
+    const getPayload = await getRes.json().catch(() => null);
+    if (!getRes.ok || !getPayload?.data) {
+      throw new Error(getPayload?.error?.message || "Customer not found");
+    }
+    statusToSet = getPayload.data.status === "active" ? "INACTIVE" : "ACTIVE";
   }
-  customer.status = customer.status === "active" ? "inactive" : "active";
-  return customer;
+
+  const patchRes = await fetch(`/api/contacts/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: statusToSet }),
+  });
+
+  const patchPayload = await patchRes.json().catch(() => null);
+  if (!patchRes.ok || !patchPayload?.data) {
+    throw new Error(patchPayload?.error?.message || "Failed to update customer status.");
+  }
+
+  return patchPayload.data;
 }

@@ -102,10 +102,10 @@ Follow these principles throughout development:
 | Base UI | ^1.9.0 | ✅ Installed |
 | PostgreSQL | 18 (Neon) | ✅ Connected (`proud-glitter-50215153`, branch `gns-books`, initial migration applied) |
 | Prisma ORM | ^6.19.3 | ✅ Installed (`apps/web/prisma/schema.prisma`, `20261204192240_init_core_schema` applied) |
-| NextAuth / Auth | — | ❌ Not installed (Phase 1 Task 2) |
+| Neon Auth | `@neon/auth` ^0.8.2 | ✅ Enabled & integrated (`/api/auth/[...path]`, `src/proxy.ts`, `/auth/*`, `src/shared/auth/session.ts`) |
 | Redis / BullMQ | — | ❌ Not installed |
 
-**Backend status:** Neon PostgreSQL 18 (`gns-books` branch) is connected via `apps/web/.env` (pooled `DATABASE_URL` + direct `DIRECT_URL`), and migration `20261204192240_init_core_schema` has created all 15 core tables in `public`. Authentication and API routes are not yet built — UI screens still use mock in-memory data until Tasks 2–4 complete.
+**Backend status:** Phase 1 Backend Foundation is complete! Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts API (`/api/contacts`), and the single shared Double-Entry Accounting Engine (`/api/accounting/accounts`, `/api/accounting/journals`, `/accounting/coa`, `/accounting/journals`) are live and verified. Next up: Phase 2 Core Platform Modules (Vendors/Suppliers, Products & Units, Sales Invoices, Purchase Bills, Payments, Advances).
 
 ### Repository Structure (Actual)
 
@@ -178,24 +178,24 @@ greennet-books/
 | App Shell / Layout | ✅ Fully implemented | Sidebar, topbar, breadcrumbs, page header |
 | Design System | ✅ Fully implemented | shadcn/ui, Tailwind 4, design tokens |
 | Navigation Config | ✅ Declared | All modules listed; most `isComingSoon: true` |
-| Customer Management | ✅ UI + Mock API | No real database or backend |
-| Customer Form | ✅ UI + Validation | GSTIN validation, Zod schema, React Hook Form |
+| Customer Management | ✅ Implemented | Real `/api/contacts` + Neon PostgreSQL (`Party` + `PartyRole`) |
+| Customer Form | ✅ Implemented | GSTIN validation, async duplicate check, saves to Neon PostgreSQL |
 | Formatters | ✅ Implemented | INR format, GSTIN regex, phone format |
-| Dashboard | ⚠️ UI Only | Hardcoded numbers, no real data |
+| Dashboard | ⚠️ Partial | Customer counts, receivables, CoA count, GST status from Neon DB |
 | Vendors / Suppliers | ❌ Not implemented | Navigation declared only |
 | Sales (Invoices etc.) | ❌ Not implemented | Navigation declared only |
 | Purchases | ❌ Not implemented | Navigation declared only |
 | Banking | ❌ Not implemented | Navigation declared only |
-| Accounting Engine | ❌ Not implemented | Navigation declared only |
+| Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) in Phase 2 |
 | Inventory | ❌ Not implemented | Navigation declared only |
 | Expenses | ❌ Not implemented | Navigation declared only |
 | GST / Taxation | ❌ Not implemented | Navigation declared only |
 | Fixed Assets | ❌ Not implemented | Navigation declared only |
 | Reports | ❌ Not implemented | Navigation declared only |
-| Authentication | ❌ Not implemented | No auth layer exists |
-| Multi-tenancy | ❌ Not implemented | No org/tenant isolation |
-| Database / Prisma | ❌ Not implemented | No DB at all |
-| API Routes | ❌ Not implemented | No Next.js route handlers |
+| Authentication | ✅ Implemented | Neon Auth (`@neon/auth`), `/auth/*`, `src/proxy.ts` |
+| Multi-tenancy | ✅ Implemented | `Organization`, `Branch`, `OrganizationMember`, `gb_active_org`, `orgId` isolation |
+| Database / Prisma | ✅ Implemented | Neon Postgres 18 + Prisma `6.19.3` (`init_core_schema` applied) |
+| API Routes | ⚠️ Core Ready | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*` |
 | FarmerOne module | ❌ Not implemented | — |
 | Textile module | ❌ Not implemented | — |
 | Any other industry | ❌ Not implemented | — |
