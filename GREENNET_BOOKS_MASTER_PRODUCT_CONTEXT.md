@@ -105,8 +105,8 @@ Follow these principles throughout development:
 | Neon Auth | `@neon/auth` ^0.8.2 | ✅ Enabled & integrated (`/api/auth/[...path]`, `src/proxy.ts`, `/auth/*`, `src/shared/auth/session.ts`) |
 | Redis / BullMQ | — | ❌ Not installed |
 
-**Backend status:** **Phase 1 Backend Foundation is complete** and **Phase 2 Core Modules are built through Payments & Advances**: Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts (`Party` + `PartyRole` for Customers & Vendors), Double-Entry Accounting Engine (`/accounting/coa`, `/accounting/journals`), Products & Units (`/api/products`, `/api/units`), Inventory Engine (`/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost & transfers), Indian GST calculator (`src/modules/gst/calculator.ts`), Sales Invoices + Purchase Bills (`/sales/invoices`, `/purchases/bills`, `/api/transactions`), and Payments, Receipts & Customer/Vendor Advances (`/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances`, `/api/payments`) are implemented and live.  
-**Next up in Phase 2:** **1) Financial Reports** (General Ledger, Trial Balance, P&L, Balance Sheet, GST summaries), followed by **2) Credit/Debit Notes, Expenses & Banking**, then **Phase 3: FarmerOne**.
+**Backend status:** **Phase 1 Backend Foundation is complete** and **Phase 2 Core Modules are built through Payments & Advances + Financial Reports**: Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts (`Party` + `PartyRole` for Customers & Vendors), Double-Entry Accounting Engine (`/accounting/coa`, `/accounting/journals`), Products & Units (`/api/products`, `/api/units`), Inventory Engine (`/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost & transfers), Indian GST calculator (`src/modules/gst/calculator.ts`), Sales Invoices + Purchase Bills (`/sales/invoices`, `/purchases/bills`, `/api/transactions`), Payments, Receipts & Customer/Vendor Advances (`/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances`, `/api/payments`), and **Financial Reports** (`/accounting/ledger`, `/accounting/trial-balance`, `/accounting/pnl`, `/accounting/balance-sheet`, `/taxation/gst-summary`, `/api/reports/*`) with General Ledger (running balance), Trial Balance, Profit & Loss, Balance Sheet, and GST intra-state/inter-state summaries with CSV export — all implemented and live.  
+**Next up in Phase 2:** **1) Credit/Debit Notes, Expenses & Banking**, then **Phase 3: FarmerOne**.
 
 ### Repository Structure (Actual)
 
@@ -140,7 +140,7 @@ greennet-books/
             │   │   │   ├── payments/       ✅ Customer Payments page
             │   │   │   └── advances/       ✅ Customer Advances page
             │   │   ├── inventory/          ✅ Items, Warehouses & Stock Movements pages
-            │   │   ├── accounting/         ✅ Chart of Accounts & Journals pages
+            │   │   ├── accounting/         ✅ Chart of Accounts, Journals, General Ledger, Trial Balance, P&L, Balance Sheet pages
             │   │   └── guide/              ✅ User guide pages
             │   ├── api/
             │   │   ├── auth/[...path]/     ✅ Neon Auth catch-all handler
@@ -152,6 +152,7 @@ greennet-books/
             │   │   ├── units/              ✅ Units of Measurement
             │   │   ├── inventory/          ✅ Warehouses, balances, movements & transfers
             │   │   ├── payments/           ✅ Payments & Advances CRUD, apply & void
+            │   │   ├── reports/            ✅ General Ledger, Trial Balance, P&L, Balance Sheet, GST Summary
             │   │   └── transactions/       ✅ Invoices & Bills CRUD, post & void
             │   ├── auth/                   ✅ Sign in, Sign up, Forgot & Reset password
             │   ├── onboarding/page.tsx     ✅ First-run organization setup
@@ -178,6 +179,7 @@ greennet-books/
             │   ├── organization/           ✅ Org onboarding, membership & switching
             │   ├── payments/               ✅ Payments, Advances, Allocations & GL settlement
             │   ├── products/               ✅ Products & units schema, repo, service
+            │   ├── reports/                ✅ GL, Trial Balance, P&L, Balance Sheet, GST Summary services
             │   └── transactions/           ✅ Sales Invoice & Purchase Bill lifecycle + GL/stock link
             ├── proxy.ts                    ✅ Auth & session middleware proxy
             ├── shared/                     ✅ Auth session guard & Prisma client singleton
@@ -199,16 +201,16 @@ greennet-books/
 | Sales (Invoices etc.) | ✅ Invoices & Payments Ready | `/sales/invoices`, `/sales/payments`, `/sales/advances` + `/api/transactions` & `/api/payments` (GST, stock, AR, Customer Advances) |
 | Purchases | ✅ Bills & Payments Ready | `/purchases/bills`, `/purchases/payments`, `/purchases/advances` + `/api/transactions` & `/api/payments` (ITC, weighted-avg stock, AP, Vendor Advances) |
 | Banking | ❌ Not implemented | Navigation declared only |
-| Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) in Phase 2 |
+| Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) implemented |
 | Inventory | ✅ Core Implemented | `/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost, adjustments, wastage, transfers (`Warehouse`, `InventoryBalance`, `StockMovement`) |
 | Expenses | ❌ Not implemented | Navigation declared only |
-| GST / Taxation | ⚠️ Calculation Engine Ready | Intra-state CGST+SGST & inter-state IGST calculation integrated on Invoices & Bills; GSTR returns in Phase 2 |
+| GST / Taxation | ⚠️ Calculation Engine Ready | Intra-state CGST+SGST & inter-state IGST calculation integrated on Invoices & Bills; GST Summary reports live; GSTR returns in Phase 2 |
 | Fixed Assets | ❌ Not implemented | Navigation declared only |
-| Reports | ❌ Not implemented | Navigation declared only |
+| Financial Reports | ✅ Implemented | `/accounting/ledger` (running balance), `/accounting/trial-balance`, `/accounting/pnl`, `/accounting/balance-sheet`, `/taxation/gst-summary` with CSV export; `/api/reports/*` backend |
 | Authentication | ✅ Implemented | Neon Auth (`@neon/auth`), `/auth/*`, `src/proxy.ts` |
 | Multi-tenancy | ✅ Implemented | `Organization`, `Branch`, `OrganizationMember`, `gb_active_org`, `orgId` isolation |
 | Database / Prisma | ✅ Implemented | Neon Postgres 18 + Prisma `6.19.3` (4 migrations applied) |
-| API Routes | ⚠️ Phase 2 Active | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*`, `/api/products/*`, `/api/units`, `/api/inventory/*`, `/api/transactions/*`, `/api/payments/*` |
+| API Routes | ⚠️ Phase 2 Active | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*`, `/api/products/*`, `/api/units`, `/api/inventory/*`, `/api/transactions/*`, `/api/payments/*`, `/api/reports/*` |
 | FarmerOne module | ❌ Not implemented | — |
 | Textile module | ❌ Not implemented | — |
 | Any other industry | ❌ Not implemented | — |

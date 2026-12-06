@@ -34,11 +34,11 @@ Welcome. This file ensures any coding agent (**OpenAI Codex**, **VS Code Copilot
   - Indian GST Calculation Engine (`apps/web/src/modules/gst/calculator.ts` — intra-state CGST/SGST & inter-state IGST)
   - Sales Invoices & Purchase Bills (`apps/web/src/modules/transactions/`, `/sales/invoices`, `/purchases/bills`, `/api/transactions*` with atomic stock + GL posting & void reversals)
   - Payments, Receipts & Advances (`apps/web/src/modules/payments/`, `/api/payments*`, `/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances` — invoice/bill allocations, partial payments, advance application, GL settlement & void reversals)
+  - **Financial Reports** (`apps/web/src/modules/reports/`, `/api/reports/*`, `/accounting/ledger`, `/accounting/trial-balance`, `/accounting/pnl`, `/accounting/balance-sheet`, `/taxation/gst-summary` — General Ledger with running balance, Trial Balance, P&L, Balance Sheet, GST intra-state/inter-state summaries with CSV export)
 
 ### Immediate Next Steps (Continue From Here)
-1. **Phase 2 Next:** **Financial Reports** (General Ledger, Trial Balance, Profit & Loss, Balance Sheet, GST summaries)
-2. **Phase 2 Remaining:** **Credit Notes & Debit Notes**, **Expenses**, **Banking & Cash Transfers**
-3. **Phase 3:** **FarmerOne** (Vegetable Commission Agent module built on top of Layer 1 Core `Party`, `Inventory`, `Transactions`, `Payments/Advances`, and shared `Accounting`)
+1. **Phase 2 Remaining:** **Credit Notes & Debit Notes**, **Expenses**, **Banking & Cash Transfers**
+2. **Phase 3:** **FarmerOne** (Vegetable Commission Agent module built on top of Layer 1 Core `Party`, `Inventory`, `Transactions`, `Payments/Advances`, and shared `Accounting`)
 
 ---
 
