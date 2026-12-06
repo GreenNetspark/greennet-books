@@ -105,8 +105,8 @@ Follow these principles throughout development:
 | Neon Auth | `@neon/auth` ^0.8.2 | ✅ Enabled & integrated (`/api/auth/[...path]`, `src/proxy.ts`, `/auth/*`, `src/shared/auth/session.ts`) |
 | Redis / BullMQ | — | ❌ Not installed |
 
-**Backend status:** **Phase 1 Backend Foundation is complete** and **Phase 2 Core Modules are built through Payments & Advances + Financial Reports**: Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts (`Party` + `PartyRole` for Customers & Vendors), Double-Entry Accounting Engine (`/accounting/coa`, `/accounting/journals`), Products & Units (`/api/products`, `/api/units`), Inventory Engine (`/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost & transfers), Indian GST calculator (`src/modules/gst/calculator.ts`), Sales Invoices + Purchase Bills (`/sales/invoices`, `/purchases/bills`, `/api/transactions`), Payments, Receipts & Customer/Vendor Advances (`/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances`, `/api/payments`), and **Financial Reports** (`/accounting/ledger`, `/accounting/trial-balance`, `/accounting/pnl`, `/accounting/balance-sheet`, `/taxation/gst-summary`, `/api/reports/*`) with General Ledger (running balance), Trial Balance, Profit & Loss, Balance Sheet, and GST intra-state/inter-state summaries with CSV export — all implemented and live.  
-**Next up in Phase 2:** **1) Credit/Debit Notes, Expenses & Banking**, then **Phase 3: FarmerOne**.
+**Backend status:** **Phase 1 Backend Foundation is complete** and **Phase 2 Core Modules are built through Payments & Advances + Financial Reports + Credit/Debit Notes**: Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts (`Party` + `PartyRole` for Customers & Vendors), Double-Entry Accounting Engine (`/accounting/coa`, `/accounting/journals`), Products & Units (`/api/products`, `/api/units`), Inventory Engine (`/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost & transfers), Indian GST calculator (`src/modules/gst/calculator.ts`), Sales Invoices + Purchase Bills (`/sales/invoices`, `/purchases/bills`, `/api/transactions`), Payments, Receipts & Customer/Vendor Advances (`/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances`, `/api/payments`), **Financial Reports** (`/accounting/ledger`, `/accounting/trial-balance`, `/accounting/pnl`, `/accounting/balance-sheet`, `/taxation/gst-summary`, `/api/reports/*`), and **Credit Notes & Debit Notes** (`/sales/credit-notes`, `/purchases/debit-notes`, extended `/api/transactions*` — sales returns restore stock & reverse AR/Revenue/GST/COGS; purchase returns reduce stock & reverse AP/Expense/ITC) — all implemented and live.  
+**Next up in Phase 2:** **1) Expenses & Banking**, then **Phase 3: FarmerOne**.
 
 ### Repository Structure (Actual)
 
@@ -133,10 +133,12 @@ greennet-books/
             │   │   ├── purchases/
             │   │   │   ├── vendors/        ✅ Vendors / Suppliers page
             │   │   │   ├── bills/          ✅ Purchase Bills page
+            │   │   │   ├── debit-notes/    ✅ Debit Notes (purchase returns) page
             │   │   │   ├── payments/       ✅ Vendor Payments page
             │   │   │   └── advances/       ✅ Vendor Advances page
             │   │   ├── sales/
             │   │   │   ├── invoices/       ✅ Sales Invoices page
+            │   │   │   ├── credit-notes/   ✅ Credit Notes (sales returns) page
             │   │   │   ├── payments/       ✅ Customer Payments page
             │   │   │   └── advances/       ✅ Customer Advances page
             │   │   ├── inventory/          ✅ Items, Warehouses & Stock Movements pages
@@ -198,8 +200,8 @@ greennet-books/
 | Formatters | ✅ Implemented | INR format, GSTIN regex, phone format |
 | Dashboard | ⚠️ Partial | Customer counts, receivables, CoA count, GST status from Neon DB |
 | Vendors / Suppliers | ✅ Implemented | `/purchases/vendors` using shared `/api/contacts?role=SUPPLIER` (`Party` + `PartyRole`) |
-| Sales (Invoices etc.) | ✅ Invoices & Payments Ready | `/sales/invoices`, `/sales/payments`, `/sales/advances` + `/api/transactions` & `/api/payments` (GST, stock, AR, Customer Advances) |
-| Purchases | ✅ Bills & Payments Ready | `/purchases/bills`, `/purchases/payments`, `/purchases/advances` + `/api/transactions` & `/api/payments` (ITC, weighted-avg stock, AP, Vendor Advances) |
+| Sales (Invoices etc.) | ✅ Invoices, Credit Notes & Payments Ready | `/sales/invoices`, `/sales/credit-notes`, `/sales/payments`, `/sales/advances` + `/api/transactions` & `/api/payments` (GST, stock, AR, Customer Advances, returns reversal) |
+| Purchases | ✅ Bills, Debit Notes & Payments Ready | `/purchases/bills`, `/purchases/debit-notes`, `/purchases/payments`, `/purchases/advances` + `/api/transactions` & `/api/payments` (ITC, weighted-avg stock, AP, Vendor Advances, returns reversal) |
 | Banking | ❌ Not implemented | Navigation declared only |
 | Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) implemented |
 | Inventory | ✅ Core Implemented | `/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost, adjustments, wastage, transfers (`Warehouse`, `InventoryBalance`, `StockMovement`) |

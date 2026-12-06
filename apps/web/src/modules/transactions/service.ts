@@ -83,8 +83,14 @@ async function postTransactionEffectsInTx(
     throw new TransactionError(`Only DRAFT documents can be posted (current: ${doc.status}).`, 409);
   }
 
-  const isSales = doc.type === "SALES_INVOICE";
-  const isPurchase = doc.type === "PURCHASE_BILL";
+  const isSalesInvoice = doc.type === "SALES_INVOICE";
+  const isPurchaseBill = doc.type === "PURCHASE_BILL";
+  const isCreditNote = doc.type === "CREDIT_NOTE";
+  const isDebitNote = doc.type === "DEBIT_NOTE";
+
+  const isSales = isSalesInvoice || isCreditNote;
+  const isPurchase = isPurchaseBill || isDebitNote;
+
   if (!isSales && !isPurchase) {
     throw new TransactionError(`Posting for ${doc.type} is not enabled yet.`, 400);
   }
@@ -113,7 +119,8 @@ async function postTransactionEffectsInTx(
     const taxable = Number(line.taxableAmount);
 
     if (line.product?.trackInventory && warehouseId) {
-      if (isSales) {
+      if (isSalesInvoice) {
+        // Sales Invoice: stock OUT, record COGS
         const res = await applyStockMovementInTx(tx, ctx, {
           warehouseId,
           productId: line.product.id,
@@ -127,7 +134,23 @@ async function postTransactionEffectsInTx(
           movementDate: doc.issueDate,
         });
         totalCogs += qty * res.effectiveUnitCost;
-      } else {
+      } else if (isCreditNote) {
+        // Credit Note: stock IN (return from customer), reverse COGS
+        const res = await applyStockMovementInTx(tx, ctx, {
+          warehouseId,
+          productId: line.product.id,
+          unitId: line.unitId ?? line.product.defaultUnitId,
+          partyId: doc.partyId,
+          movementType: "RETURN_IN",
+          quantity: qty,
+          sourceType: "CREDIT_NOTE",
+          sourceId: doc.id,
+          notes: `${doc.documentNumber} - ${doc.party.name}`,
+          movementDate: doc.issueDate,
+        });
+        totalCogs += qty * res.effectiveUnitCost;
+      } else if (isPurchaseBill) {
+        // Purchase Bill: stock IN, record inventory
         const unitCost = qty > 0 ? taxable / qty : 0;
         await applyStockMovementInTx(tx, ctx, {
           warehouseId,
@@ -143,8 +166,25 @@ async function postTransactionEffectsInTx(
           movementDate: doc.issueDate,
         });
         inventoryPurchaseSubtotal += taxable;
+      } else if (isDebitNote) {
+        // Debit Note: stock OUT (return to vendor), reverse inventory
+        const unitCost = qty > 0 ? taxable / qty : 0;
+        await applyStockMovementInTx(tx, ctx, {
+          warehouseId,
+          productId: line.product.id,
+          unitId: line.unitId ?? line.product.defaultUnitId,
+          partyId: doc.partyId,
+          movementType: "RETURN_OUT",
+          quantity: qty,
+          unitCost,
+          sourceType: "DEBIT_NOTE",
+          sourceId: doc.id,
+          notes: `${doc.documentNumber} - ${doc.party.name}`,
+          movementDate: doc.issueDate,
+        });
+        inventoryPurchaseSubtotal += taxable;
       }
-    } else if (isPurchase) {
+    } else if (isPurchaseBill || isDebitNote) {
       expensePurchaseSubtotal += taxable;
     }
   }
@@ -172,7 +212,8 @@ async function postTransactionEffectsInTx(
     credit: number;
   }> = [];
 
-  if (isSales) {
+  if (isSalesInvoice) {
+    // Sales Invoice: DR Receivable, CR Revenue + GST + COGS/Inventory
     journalLines.push({
       accountId: accMap.get("1130")!,
       partyId: doc.partyId,
@@ -209,7 +250,47 @@ async function postTransactionEffectsInTx(
         credit: roundedCogs,
       });
     }
-  } else {
+  } else if (isCreditNote) {
+    // Credit Note (Sales Return): CR Receivable, DR Revenue + GST + Inventory/COGS
+    journalLines.push({
+      accountId: accMap.get("1130")!,
+      partyId: doc.partyId,
+      description: `Receivable reversal - ${doc.documentNumber} (${doc.party.name})`,
+      debit: 0,
+      credit: totalAmount,
+    });
+    journalLines.push({
+      accountId: accMap.get("4100")!,
+      description: `Sales Revenue reversal - ${doc.documentNumber}`,
+      debit: subtotal,
+      credit: 0,
+    });
+    if (taxTotal > 0) {
+      journalLines.push({
+        accountId: accMap.get("2140")!,
+        description: `Output GST reversal - ${doc.documentNumber}`,
+        debit: taxTotal,
+        credit: 0,
+      });
+    }
+    if (totalCogs > 0.0001) {
+      const roundedCogs = Number(totalCogs.toFixed(4));
+      // Stock returned: DR Inventory, CR COGS
+      journalLines.push({
+        accountId: accMap.get("1160")!,
+        description: `Inventory returned - ${doc.documentNumber}`,
+        debit: roundedCogs,
+        credit: 0,
+      });
+      journalLines.push({
+        accountId: accMap.get("5100")!,
+        description: `COGS reversal - ${doc.documentNumber}`,
+        debit: 0,
+        credit: roundedCogs,
+      });
+    }
+  } else if (isPurchaseBill) {
+    // Purchase Bill: DR Inventory/Expense + ITC, CR Payable
     if (inventoryPurchaseSubtotal > 0.0001) {
       journalLines.push({
         accountId: accMap.get("1160")!,
@@ -241,11 +322,52 @@ async function postTransactionEffectsInTx(
       debit: 0,
       credit: totalAmount,
     });
+  } else if (isDebitNote) {
+    // Debit Note (Purchase Return): DR Payable, CR Inventory/Expense + ITC
+    if (inventoryPurchaseSubtotal > 0.0001) {
+      journalLines.push({
+        accountId: accMap.get("1160")!,
+        description: `Inventory return - ${doc.documentNumber}`,
+        debit: 0,
+        credit: Number(inventoryPurchaseSubtotal.toFixed(4)),
+      });
+    }
+    if (expensePurchaseSubtotal > 0.0001) {
+      journalLines.push({
+        accountId: accMap.get("5110")!,
+        description: `Purchase expense reversal - ${doc.documentNumber}`,
+        debit: 0,
+        credit: Number(expensePurchaseSubtotal.toFixed(4)),
+      });
+    }
+    if (taxTotal > 0) {
+      journalLines.push({
+        accountId: accMap.get("1180")!,
+        description: `Input Tax Credit reversal - ${doc.documentNumber}`,
+        debit: 0,
+        credit: taxTotal,
+      });
+    }
+    journalLines.push({
+      accountId: accMap.get("2110")!,
+      partyId: doc.partyId,
+      description: `Payable reversal - ${doc.documentNumber} (${doc.party.name})`,
+      debit: totalAmount,
+      credit: 0,
+    });
   }
+
+  const typeLabel = isSalesInvoice
+    ? "Sales Invoice"
+    : isCreditNote
+    ? "Credit Note"
+    : isPurchaseBill
+    ? "Purchase Bill"
+    : "Debit Note";
 
   const journal = await accountingService.createJournalInTx(tx, ctx, {
     entryDate: doc.issueDate.toISOString().slice(0, 10),
-    memo: `${isSales ? "Sales Invoice" : "Purchase Bill"} ${doc.documentNumber} (${doc.party.name})`,
+    memo: `${typeLabel} ${doc.documentNumber} (${doc.party.name})`,
     sourceType: doc.type,
     sourceId: doc.id,
     idempotencyKey: `TX:${doc.id}`,

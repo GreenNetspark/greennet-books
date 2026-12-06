@@ -62,7 +62,7 @@ interface WarehouseOption {
 
 interface TransactionDto {
   id: string;
-  type: "SALES_INVOICE" | "PURCHASE_BILL";
+  type: "SALES_INVOICE" | "PURCHASE_BILL" | "CREDIT_NOTE" | "DEBIT_NOTE";
   documentNumber: string;
   issueDate: string;
   dueDate: string | null;
@@ -92,7 +92,7 @@ interface LineDraft {
 }
 
 interface TransactionsWorkspaceProps {
-  mode: "SALES_INVOICE" | "PURCHASE_BILL";
+  mode: "SALES_INVOICE" | "PURCHASE_BILL" | "CREDIT_NOTE" | "DEBIT_NOTE";
 }
 
 const STATUS_BADGE: Record<TransactionDto["status"], string> = {
@@ -104,9 +104,28 @@ const STATUS_BADGE: Record<TransactionDto["status"], string> = {
 };
 
 export function TransactionsWorkspace({ mode }: TransactionsWorkspaceProps) {
-  const isSales = mode === "SALES_INVOICE";
-  const title = isSales ? "Sales Invoices" : "Vendor Bills";
-  const singular = isSales ? "Sales Invoice" : "Vendor Bill";
+  const isSalesInvoice = mode === "SALES_INVOICE";
+  const isCreditNote = mode === "CREDIT_NOTE";
+  const isDebitNote = mode === "DEBIT_NOTE";
+
+  const isSales = isSalesInvoice || isCreditNote;
+
+  const title = isSalesInvoice
+    ? "Sales Invoices"
+    : isCreditNote
+    ? "Credit Notes"
+    : isDebitNote
+    ? "Debit Notes"
+    : "Vendor Bills";
+
+  const singular = isSalesInvoice
+    ? "Sales Invoice"
+    : isCreditNote
+    ? "Credit Note"
+    : isDebitNote
+    ? "Debit Note"
+    : "Vendor Bill";
+
   const partyLabel = isSales ? "Customer" : "Vendor";
   const partyRole = isSales ? "CUSTOMER" : "SUPPLIER";
 
@@ -205,6 +224,7 @@ export function TransactionsWorkspace({ mode }: TransactionsWorkspaceProps) {
       updateLine(idx, { productId: "" });
       return;
     }
+    // Credit notes use selling price (like sales invoices), debit notes use purchase price (like purchase bills)
     const defaultRate = isSales ? prod.sellingPrice ?? 0 : prod.purchasePrice ?? 0;
     updateLine(idx, {
       productId: prod.id,
@@ -326,8 +346,12 @@ export function TransactionsWorkspace({ mode }: TransactionsWorkspaceProps) {
       <PageHeader
         title={title}
         description={
-          isSales
+          isSalesInvoice
             ? "Create GST invoices that automatically deduct inventory and post Receivables, Revenue, GST, and COGS."
+            : isCreditNote
+            ? "Issue credit notes for sales returns. Automatically restores inventory, reverses Receivables, Revenue, GST, and COGS."
+            : isDebitNote
+            ? "Issue debit notes for purchase returns. Automatically reduces inventory, reverses Payables, Purchase Expense, ITC, and GST."
             : "Record supplier bills that automatically update weighted-average inventory, Input Tax Credit (ITC), and Payables."
         }
         actions={
