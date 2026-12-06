@@ -51,8 +51,8 @@ export const navigationConfig: NavGroup[] = [
       { title: "Sales Orders", href: "/sales/orders", isComingSoon: true },
       { title: "Invoices", href: "/sales/invoices" },
       { title: "Credit Notes", href: "/sales/credit-notes", isComingSoon: true },
-      { title: "Customer Payments", href: "/sales/payments", isComingSoon: true },
-      { title: "Customer Advances", href: "/sales/advances", isComingSoon: true },
+      { title: "Customer Payments", href: "/sales/payments" },
+      { title: "Customer Advances", href: "/sales/advances" },
     ],
   },
   {
@@ -64,8 +64,8 @@ export const navigationConfig: NavGroup[] = [
       { title: "Purchase Orders", href: "/purchases/orders", isComingSoon: true },
       { title: "Vendor Bills", href: "/purchases/bills" },
       { title: "Debit Notes", href: "/purchases/debit-notes", isComingSoon: true },
-      { title: "Vendor Payments", href: "/purchases/payments", isComingSoon: true },
-      { title: "Vendor Advances", href: "/purchases/advances", isComingSoon: true },
+      { title: "Vendor Payments", href: "/purchases/payments" },
+      { title: "Vendor Advances", href: "/purchases/advances" },
     ],
   },
   {

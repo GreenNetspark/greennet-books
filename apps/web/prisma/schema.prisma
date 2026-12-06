@@ -139,6 +139,32 @@ enum TransactionStatus {
   VOID
 }
 
+enum PaymentDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum PaymentKind {
+  INVOICE_PAYMENT
+  CUSTOMER_ADVANCE
+  BILL_PAYMENT
+  VENDOR_ADVANCE
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  UPI
+  CHEQUE
+  DEMAND_DRAFT
+  PAYMENT_LINK
+}
+
+enum PaymentStatus {
+  POSTED
+  VOID
+}
+
 // ============================================================================
 // TENANT & IDENTITY (Organization, Branch, User, Membership)
 // ============================================================================
@@ -179,6 +205,8 @@ model Organization {
   inventoryBalances   InventoryBalance[]
   stockMovements      StockMovement[]
   transactions        Transaction[]
+  payments            Payment[]
+  paymentAllocations  PaymentAllocation[]
 }
 
 model Branch {
@@ -200,6 +228,7 @@ model Branch {
   journals     Journal[]
   warehouses   Warehouse[]
   transactions Transaction[]
+  payments     Payment[]
 
   @@unique([orgId, code])
   @@index([orgId])
@@ -278,6 +307,7 @@ model Party {
   journalLines JournalLine[]
   stockMovements StockMovement[]
   transactions   Transaction[]
+  payments       Payment[]
 
   @@index([orgId, status])
   @@index([orgId, name])
@@ -464,6 +494,7 @@ model Account {
   childAccounts Account[]     @relation("AccountHierarchy")
   journalLines  JournalLine[]
   txLines       TransactionLine[]
+  payments      Payment[]
 
   @@unique([orgId, code])
   @@index([orgId, type])
@@ -514,6 +545,8 @@ model Journal {
   reversals       Journal[]         @relation("JournalReversal")
   lines           JournalLine[]
   transactions    Transaction[]
+  payments        Payment[]
+  allocations     PaymentAllocation[]
 
   @@unique([orgId, journalNumber])
   @@unique([orgId, idempotencyKey])
@@ -558,8 +591,9 @@ model Transaction {
   branch       Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
   party        Party             @relation(fields: [partyId], references: [id])
   warehouse    Warehouse?        @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  journal      Journal?          @relation(fields: [journalId], references: [id], onDelete: SetNull)
+  journal      Journal?            @relation(fields: [journalId], references: [id], onDelete: SetNull)
   lines        TransactionLine[]
+  allocations  PaymentAllocation[]
 
   @@unique([orgId, type, documentNumber])
   @@index([orgId, type, status])
@@ -612,6 +646,70 @@ model JournalLine {
   @@index([journalId])
   @@index([accountId])
   @@index([partyId])
+}
+
+// ============================================================================
+// PAYMENTS, RECEIPTS & CUSTOMER/VENDOR ADVANCES
+// ============================================================================
+
+model Payment {
+  id                  String           @id @default(uuid()) @db.Uuid
+  orgId               String           @db.Uuid
+  branchId            String?          @db.Uuid
+  partyId             String           @db.Uuid
+  settlementAccountId String           @db.Uuid
+  journalId           String?          @db.Uuid
+  paymentNumber       String           @db.VarChar(40)
+  direction           PaymentDirection
+  kind                PaymentKind
+  method              PaymentMethod
+  paymentDate         DateTime         @db.Date
+  amount              Decimal          @db.Decimal(20, 4)
+  allocatedAmount     Decimal          @default(0) @db.Decimal(20, 4)
+  unallocatedAmount   Decimal          @default(0) @db.Decimal(20, 4)
+  referenceNumber     String?          @db.VarChar(80)
+  chequeDate          DateTime?        @db.Date
+  bankName            String?          @db.VarChar(120)
+  notes               String?          @db.VarChar(1000)
+  status              PaymentStatus    @default(POSTED)
+  createdBy           String?          @db.Uuid
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization      Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branch            Branch?             @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  party             Party               @relation(fields: [partyId], references: [id])
+  settlementAccount Account             @relation(fields: [settlementAccountId], references: [id])
+  journal           Journal?            @relation(fields: [journalId], references: [id], onDelete: SetNull)
+  allocations       PaymentAllocation[]
+
+  @@unique([orgId, paymentNumber])
+  @@index([orgId, direction, status])
+  @@index([orgId, kind, status])
+  @@index([orgId, partyId])
+  @@index([orgId, paymentDate])
+}
+
+model PaymentAllocation {
+  id            String        @id @default(uuid()) @db.Uuid
+  orgId         String        @db.Uuid
+  paymentId     String        @db.Uuid
+  transactionId String        @db.Uuid
+  journalId     String?       @db.Uuid
+  amount        Decimal       @db.Decimal(20, 4)
+  allocatedAt   DateTime      @db.Date
+  notes         String?       @db.VarChar(500)
+  status        PaymentStatus @default(POSTED)
+  createdBy     String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment      Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  transaction  Transaction  @relation(fields: [transactionId], references: [id])
+  journal      Journal?     @relation(fields: [journalId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, paymentId])
+  @@index([orgId, transactionId])
 }
 
 // ============================================================================

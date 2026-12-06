@@ -4,7 +4,7 @@
 > **Company:** GreenNetSpark  
 > **Product:** GreenNet Books  
 > **Version:** 1.1  
-> **Last Updated:** 2026-12-02  
+> **Last Updated:** 2026-12-06  
 > **Status:** Active — Read this before every development session
 
 ---
@@ -100,75 +100,88 @@ Follow these principles throughout development:
 | @tabler/icons-react | ^3.52.0 | ✅ Installed |
 | Lucide React | ^1.79.0 | ✅ Installed |
 | Base UI | ^1.9.0 | ✅ Installed |
-| PostgreSQL | 18 (Neon) | ✅ Connected (`proud-glitter-50215153`, branch `gns-books`, initial migration applied) |
-| Prisma ORM | ^6.19.3 | ✅ Installed (`apps/web/prisma/schema.prisma`, `20261204192240_init_core_schema` applied) |
+| PostgreSQL | 18 (Neon) | ✅ Connected (`proud-glitter-50215153`, branch `gns-books`, 3 migrations applied) |
+| Prisma ORM | ^6.19.3 | ✅ Installed (`apps/web/prisma/schema.prisma`, migrations `init_core_schema`, `add_inventory_tables`, `add_transactions_tables`, `add_payments_tables` applied) |
 | Neon Auth | `@neon/auth` ^0.8.2 | ✅ Enabled & integrated (`/api/auth/[...path]`, `src/proxy.ts`, `/auth/*`, `src/shared/auth/session.ts`) |
 | Redis / BullMQ | — | ❌ Not installed |
 
-**Backend status:** Phase 1 Backend Foundation is complete! Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts API (`/api/contacts`), and the single shared Double-Entry Accounting Engine (`/api/accounting/accounts`, `/api/accounting/journals`, `/accounting/coa`, `/accounting/journals`) are live and verified. Next up: Phase 2 Core Platform Modules (Vendors/Suppliers, Products & Units, Sales Invoices, Purchase Bills, Payments, Advances).
+**Backend status:** **Phase 1 Backend Foundation is complete** and **Phase 2 Core Modules are built through Payments & Advances**: Neon PostgreSQL 18 (`gns-books` branch), Neon Auth (Managed Better Auth), Organization onboarding + 34-account default Chart of Accounts, multi-tenant Contacts (`Party` + `PartyRole` for Customers & Vendors), Double-Entry Accounting Engine (`/accounting/coa`, `/accounting/journals`), Products & Units (`/api/products`, `/api/units`), Inventory Engine (`/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost & transfers), Indian GST calculator (`src/modules/gst/calculator.ts`), Sales Invoices + Purchase Bills (`/sales/invoices`, `/purchases/bills`, `/api/transactions`), and Payments, Receipts & Customer/Vendor Advances (`/sales/payments`, `/sales/advances`, `/purchases/payments`, `/purchases/advances`, `/api/payments`) are implemented and live.  
+**Next up in Phase 2:** **1) Financial Reports** (General Ledger, Trial Balance, P&L, Balance Sheet, GST summaries), followed by **2) Credit/Debit Notes, Expenses & Banking**, then **Phase 3: FarmerOne**.
 
 ### Repository Structure (Actual)
 
 ```
 greennet-books/
-├── apps/
-│   └── web/
-│       └── src/
-│           ├── app/
-│           │   ├── (dashboard)/
-│           │   │   ├── layout.tsx          ✅ Dashboard layout with AppShell
-│           │   │   ├── dashboard/
-│           │   │   │   └── page.tsx        ✅ Dashboard (hardcoded mock data)
-│           │   │   ├── customers/
-│           │   │   │   ├── page.tsx        ✅ Customer list page
-│           │   │   │   └── new/            ✅ Create customer page
-│           │   │   └── guide/              ✅ User guide pages
-│           │   ├── layout.tsx              ✅ Root layout
-│           │   ├── page.tsx                ✅ Root redirect
-│           │   └── globals.css             ✅ Global styles
-│           ├── components/
-│           │   ├── layout/
-│           │   │   ├── AppShell.tsx        ✅ Main shell with sidebar + topbar
-│           │   │   ├── AppSidebar.tsx      ✅ Navigation sidebar
-│           │   │   ├── Topbar.tsx          ✅ Top navigation bar
-│           │   │   ├── Breadcrumbs.tsx     ✅ Breadcrumb navigation
-│           │   │   └── PageHeader.tsx      ✅ Page header with title/actions
-│           │   ├── shared/
-│           │   │   ├── DataTable.tsx       ✅ Reusable table component
-│           │   │   ├── StatusBadge.tsx     ✅ Status badge with icon
-│           │   │   ├── SummaryCard.tsx     ✅ KPI summary cards
-│           │   │   ├── SearchInput.tsx     ✅ Search input
-│           │   │   ├── ConfirmDialog.tsx   ✅ Confirmation dialog
-│           │   │   ├── EmptyState.tsx      ✅ Empty state display
-│           │   │   ├── ErrorState.tsx      ✅ Error state display
-│           │   │   └── LoadingState.tsx    ✅ Loading skeleton
-│           │   └── ui/                     ✅ Full shadcn/ui component library
-│           │       (badge, button, card, checkbox, dialog, dropdown-menu,
-│           │        input, label, pagination, popover, select, separator,
-│           │        sheet, sidebar, skeleton, sonner, table, tabs,
-│           │        textarea, tooltip, alert-dialog, breadcrumb)
-│           ├── config/
-│           │   └── navigation.ts           ✅ Full navigation config (all modules declared)
-│           ├── features/
-│           │   └── customers/
-│           │       ├── api.ts              ✅ In-memory mock API (no real backend)
-│           │       ├── schema.ts           ✅ Zod validation schema
-│           │       ├── constants.ts        ✅ Customer constants
-│           │       ├── mock-data.ts        ✅ 20 realistic mock customers
-│           │       └── components/
-│           │           ├── CustomerColumns.tsx   ✅ Table column definitions
-│           │           └── CustomerFilters.tsx   ✅ Filter UI
-│           ├── hooks/
-│           │   └── use-mobile.ts           ✅ Responsive hook
-│           ├── lib/
-│           │   ├── formatters.ts           ✅ INR currency, GSTIN regex, phone format
-│           │   ├── motion.ts               ✅ Page transition variants
-│           │   └── utils.ts                ✅ cn() utility
-│           └── types/
-│               └── customer.ts             ✅ Customer TypeScript types
+├── AGENTS.md                               ✅ Root instructions for Codex & AI agents
+├── .github/
+│   └── copilot-instructions.md             ✅ VS Code GitHub Copilot instructions
+├── GREENNET_BOOKS_MASTER_PRODUCT_CONTEXT.md ✅ Master product & architecture doc
 ├── PRODUCT.md                              ✅ High-level product context
 ├── DESIGN.md                               ✅ Design system documentation
-└── package.json                            ✅ Root monorepo config
+├── package.json                            ✅ Root npm workspaces config
+└── apps/
+    └── web/
+        ├── prisma/
+        │   ├── schema.prisma               ✅ Core + Inventory + Transactions + Payments schema
+        │   └── migrations/                 ✅ 4 applied migrations (init, inventory, transactions, payments)
+        └── src/
+            ├── app/
+            │   ├── (dashboard)/
+            │   │   ├── layout.tsx          ✅ Dashboard layout with AppShell
+            │   │   ├── dashboard/page.tsx  ✅ Dashboard (live Neon KPIs + partial metrics)
+            │   │   ├── customers/          ✅ Customer list & create pages
+            │   │   ├── purchases/
+            │   │   │   ├── vendors/        ✅ Vendors / Suppliers page
+            │   │   │   ├── bills/          ✅ Purchase Bills page
+            │   │   │   ├── payments/       ✅ Vendor Payments page
+            │   │   │   └── advances/       ✅ Vendor Advances page
+            │   │   ├── sales/
+            │   │   │   ├── invoices/       ✅ Sales Invoices page
+            │   │   │   ├── payments/       ✅ Customer Payments page
+            │   │   │   └── advances/       ✅ Customer Advances page
+            │   │   ├── inventory/          ✅ Items, Warehouses & Stock Movements pages
+            │   │   ├── accounting/         ✅ Chart of Accounts & Journals pages
+            │   │   └── guide/              ✅ User guide pages
+            │   ├── api/
+            │   │   ├── auth/[...path]/     ✅ Neon Auth catch-all handler
+            │   │   ├── me/                 ✅ Current user & active org
+            │   │   ├── organizations/      ✅ Create & switch organizations
+            │   │   ├── contacts/           ✅ Multi-tenant Party CRUD + duplicate check
+            │   │   ├── accounting/         ✅ CoA & Double-Entry Journals (post/reverse)
+            │   │   ├── products/           ✅ Products CRUD
+            │   │   ├── units/              ✅ Units of Measurement
+            │   │   ├── inventory/          ✅ Warehouses, balances, movements & transfers
+            │   │   ├── payments/           ✅ Payments & Advances CRUD, apply & void
+            │   │   └── transactions/       ✅ Invoices & Bills CRUD, post & void
+            │   ├── auth/                   ✅ Sign in, Sign up, Forgot & Reset password
+            │   ├── onboarding/page.tsx     ✅ First-run organization setup
+            │   ├── layout.tsx              ✅ Root layout
+            │   ├── page.tsx                ✅ Root redirect
+            │   └── globals.css             ✅ Global styles
+            ├── components/
+            │   ├── layout/                 ✅ AppShell, AppSidebar, Topbar, Breadcrumbs, PageHeader
+            │   ├── shared/                 ✅ DataTable, StatusBadge, SummaryCard, ConfirmDialog, states
+            │   └── ui/                     ✅ Full shadcn/ui component library
+            ├── config/
+            │   └── navigation.ts           ✅ Navigation config (live modules + planned items)
+            ├── features/
+            │   ├── customers/              ✅ Customer form schema, filters, table columns
+            │   ├── payments/               ✅ Shared PaymentsWorkspace component
+            │   └── transactions/           ✅ Shared TransactionsWorkspace component
+            ├── hooks/                      ✅ use-mobile.ts
+            ├── lib/                        ✅ Auth helpers, formatters (INR, GSTIN), motion, utils
+            ├── modules/
+            │   ├── accounting/             ✅ CoA seed, decimal money helpers, GL posting engine
+            │   ├── contacts/               ✅ Party + PartyRole schema, repo, service
+            │   ├── gst/                    ✅ Intra-state CGST/SGST & inter-state IGST calculator
+            │   ├── inventory/              ✅ Stock balances, weighted-avg costing, transfers
+            │   ├── organization/           ✅ Org onboarding, membership & switching
+            │   ├── payments/               ✅ Payments, Advances, Allocations & GL settlement
+            │   ├── products/               ✅ Products & units schema, repo, service
+            │   └── transactions/           ✅ Sales Invoice & Purchase Bill lifecycle + GL/stock link
+            ├── proxy.ts                    ✅ Auth & session middleware proxy
+            ├── shared/                     ✅ Auth session guard & Prisma client singleton
+            └── types/                      ✅ Shared TypeScript types
 ```
 
 ### Module Implementation Status
@@ -183,8 +196,8 @@ greennet-books/
 | Formatters | ✅ Implemented | INR format, GSTIN regex, phone format |
 | Dashboard | ⚠️ Partial | Customer counts, receivables, CoA count, GST status from Neon DB |
 | Vendors / Suppliers | ✅ Implemented | `/purchases/vendors` using shared `/api/contacts?role=SUPPLIER` (`Party` + `PartyRole`) |
-| Sales (Invoices etc.) | ✅ Invoices Ready | `/sales/invoices` + `/api/transactions` with GST, automatic stock deduction & GL posting (`AR`, `Revenue`, `GST Payable`, `COGS`) |
-| Purchases | ✅ Bills Ready | `/purchases/bills` + `/api/transactions` with GST ITC, weighted-avg stock addition & GL posting (`Inventory`/`Expense`, `ITC`, `AP`) |
+| Sales (Invoices etc.) | ✅ Invoices & Payments Ready | `/sales/invoices`, `/sales/payments`, `/sales/advances` + `/api/transactions` & `/api/payments` (GST, stock, AR, Customer Advances) |
+| Purchases | ✅ Bills & Payments Ready | `/purchases/bills`, `/purchases/payments`, `/purchases/advances` + `/api/transactions` & `/api/payments` (ITC, weighted-avg stock, AP, Vendor Advances) |
 | Banking | ❌ Not implemented | Navigation declared only |
 | Accounting Engine | ✅ Core Ready | Single shared CoA + Double-Entry Journal engine (`/accounting/coa`, `/accounting/journals`) with idempotency, period lock & reversals; financial statements (GL/TB/P&L/BS) in Phase 2 |
 | Inventory | ✅ Core Implemented | `/inventory/items`, `/inventory/warehouses`, `/inventory/movements`, weighted-average cost, adjustments, wastage, transfers (`Warehouse`, `InventoryBalance`, `StockMovement`) |
@@ -194,8 +207,8 @@ greennet-books/
 | Reports | ❌ Not implemented | Navigation declared only |
 | Authentication | ✅ Implemented | Neon Auth (`@neon/auth`), `/auth/*`, `src/proxy.ts` |
 | Multi-tenancy | ✅ Implemented | `Organization`, `Branch`, `OrganizationMember`, `gb_active_org`, `orgId` isolation |
-| Database / Prisma | ✅ Implemented | Neon Postgres 18 + Prisma `6.19.3` (`init_core_schema` applied) |
-| API Routes | ⚠️ Phase 2 Active | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*`, `/api/products/*`, `/api/units`, `/api/inventory/*`, `/api/transactions/*` |
+| Database / Prisma | ✅ Implemented | Neon Postgres 18 + Prisma `6.19.3` (4 migrations applied) |
+| API Routes | ⚠️ Phase 2 Active | `/api/auth/[...path]`, `/api/me`, `/api/organizations/*`, `/api/contacts/*`, `/api/accounting/*`, `/api/products/*`, `/api/units`, `/api/inventory/*`, `/api/transactions/*`, `/api/payments/*` |
 | FarmerOne module | ❌ Not implemented | — |
 | Textile module | ❌ Not implemented | — |
 | Any other industry | ❌ Not implemented | — |
@@ -411,7 +424,8 @@ A **vegetable commission agent** (mediator / arthia) operates in a wholesale veg
 - The agent's income is the margin between purchase price and sale price.
 - Inventory and cost of goods sold must be tracked.
 
-> **Configuration, not code:** The system must allow switching between models at the organization or transaction level.
+> **Configuration, not code:** The system must allow s
+witching between models at the organization or transaction level.
 
 ### 6.2 FarmerOne Operational Workflow
 
